@@ -10,5 +10,5 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["**/node_modules", "**/Pods", "harmony", "e2e", "web/dist", ".migrate-backup"]
+  "exclude": ["**/node_modules", "**/Pods", "harmony", "e2e", "web", ".migrate-backup"]
 }
