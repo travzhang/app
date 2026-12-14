@@ -28,5 +28,5 @@ export default defineConfig({
     "import/no-commonjs": "error",
     "typescript/no-var-requires": "error",
     "unicorn/prefer-module": "error",
-  }
+  },
 });

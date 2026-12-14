@@ -1,18 +1,18 @@
 {
-  "apiType": 'stageMode',
-  "buildOption": {
-    "externalNativeOptions": {
-      "path": "./src/main/cpp/CMakeLists.txt",
-      "arguments": "",
+  apiType: "stageMode",
+  buildOption: {
+    externalNativeOptions: {
+      path: "./src/main/cpp/CMakeLists.txt",
+      arguments: "",
     },
   },
-  "targets": [
+  targets: [
     {
-      "name": "default",
-      "runtimeOS": "HarmonyOS"
+      name: "default",
+      runtimeOS: "HarmonyOS",
     },
     {
-      "name": "ohosTest",
-    }
-  ]
+      name: "ohosTest",
+    },
+  ],
 }
