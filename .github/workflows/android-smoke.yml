@@ -1,0 +1,105 @@
+name: Android Smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke-android:
+    name: Android emulator smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CI: "true"
+      ANDROID_APP_ID: com.yourorgname.app
+      # 只编模拟器 ABI，缩短 CI 构建时间
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
+      REACT_NATIVE_ARCHITECTURES: x86_64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build release APK (x86_64)
+        working-directory: android
+        timeout-minutes: 35
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=x86_64
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run smoke on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 600
+          script: |
+            set -euo pipefail
+            export SKIP_BUILD=1
+            export SKIP_EMULATOR_START=1
+            export ANDROID_APK_PATH="${GITHUB_WORKSPACE}/android/app/build/outputs/apk/release/app-release.apk"
+            mkdir -p artifacts
+            set +e
+            bash e2e/scripts/run-android-smoke.sh
+            code=$?
+            set -e
+            adb logcat -d > artifacts/logcat.txt || true
+            exit "$code"
+
+      - name: Upload APK and logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-smoke-${{ github.run_id }}
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
