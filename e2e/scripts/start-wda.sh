@@ -7,24 +7,9 @@ export no_proxy="${NO_PROXY}"
 unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy || true
 
 PORT="${MIDSCENE_WDA_PORT:-8100}"
-TMP_BASE="${TMPDIR:-/tmp}"
-
-if [[ -z "${WDA_ROOT:-}" ]]; then
-  if [[ -d /Volumes/Kingston-1TB/tmp/WebDriverAgent ]]; then
-    WDA_ROOT=/Volumes/Kingston-1TB/tmp/WebDriverAgent
-  else
-    WDA_ROOT="${TMP_BASE}/WebDriverAgent"
-  fi
-fi
-
-if [[ -z "${WDA_DERIVED_DATA:-}" ]]; then
-  if [[ -d /Volumes/Kingston-1TB/tmp ]]; then
-    WDA_DERIVED_DATA=/Volumes/Kingston-1TB/tmp/wda-derived
-  else
-    WDA_DERIVED_DATA="${TMP_BASE}/wda-derived"
-  fi
-fi
-
+TMP_BASE="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+WDA_ROOT="${WDA_ROOT:-${TMP_BASE}/WebDriverAgent}"
+WDA_DERIVED_DATA="${WDA_DERIVED_DATA:-${TMP_BASE}/wda-derived}"
 UDID="${SIM_UDID:-${IOS_SIM_UDID:-}}"
 
 curl_local() {

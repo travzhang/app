@@ -7,12 +7,11 @@ APK="${ANDROID_APK_PATH:-${ROOT}/android/app/build/outputs/apk/release/app-relea
 APP_ID="${ANDROID_APP_ID:-com.yourorgname.app}"
 
 if [[ -z "${ANDROID_HOME:-}" && -z "${ANDROID_SDK_ROOT:-}" ]]; then
-  if [[ -d /Volumes/Kingston-1TB/Android/sdk ]]; then
-    export ANDROID_HOME=/Volumes/Kingston-1TB/Android/sdk
-  fi
+  echo "请设置 ANDROID_HOME 或 ANDROID_SDK_ROOT" >&2
+  exit 1
 fi
 
-export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 export PATH="${ANDROID_HOME}/emulator:${ANDROID_HOME}/platform-tools:${PATH}"
 export ANDROID_APP_ID="${APP_ID}"

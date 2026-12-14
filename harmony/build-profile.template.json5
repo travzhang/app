@@ -4,7 +4,8 @@
     products: [
       {
         name: 'default',
-        signingConfig: 'default',
+        // 本机签名时取消注释并填 signingConfigs；CI 冒烟可不签名
+        // signingConfig: 'default',
         compatibleSdkVersion: '5.0.0(12)',
         targetSdkVersion: '26.0.0',
         runtimeOS: 'HarmonyOS',

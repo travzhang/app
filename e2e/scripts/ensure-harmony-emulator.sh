@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
-# 确保有一台鸿蒙模拟器在线（本地路径约定对齐 memshare）
+# 确保有一台鸿蒙模拟器在线
 set -euo pipefail
 
-export TMPDIR="${TMPDIR:-/Volumes/Kingston-1TB/tmp}"
+export TMPDIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 export HDC_SERVER_PORT="${HDC_SERVER_PORT:-7035}"
 
-HARMONY_HOME="${HARMONY_HOME:-/Volumes/Kingston-1TB/HarmonyOS}"
-DEVECO_HOME="${DEVECO_HOME:-${HARMONY_HOME}/DevEco-Studio.app}"
-COMMAND_LINE_TOOLS="${COMMAND_LINE_TOOLS:-${HARMONY_HOME}/command-line-tools}"
-IMAGE_ROOT="${IMAGE_ROOT:-${HARMONY_HOME}/emulator-sdk}"
-INSTANCE_PATH="${HARMONY_INSTANCE_PATH:-${HARMONY_HOME}/emulator-instances/Phone70}"
+DEVECO_HOME="${DEVECO_HOME:-/Applications/DevEco-Studio.app}"
+COMMAND_LINE_TOOLS="${COMMAND_LINE_TOOLS:-}"
+IMAGE_ROOT="${IMAGE_ROOT:-${TMPDIR}/harmony-emulator-sdk}"
+INSTANCE_PATH="${HARMONY_INSTANCE_PATH:-}"
 EMULATOR_NAME="${EMULATOR_NAME:-Phone70}"
 EMU_HDC_PORT="${EMU_HDC_PORT:-10000}"
 
 EMU_BIN="${EMU_BIN:-}"
 if [[ -z "${EMU_BIN}" ]]; then
   for c in \
-    "${COMMAND_LINE_TOOLS}/emulator/Emulator.app/Contents/emulator/Emulator" \
-    "${DEVECO_HOME}/Contents/tools/emulator/Emulator" \
-    "/Applications/DevEco-Studio.app/Contents/tools/emulator/Emulator"; do
-    if [[ -x "${c}" ]]; then
+    ${COMMAND_LINE_TOOLS:+"${COMMAND_LINE_TOOLS}/emulator/Emulator.app/Contents/emulator/Emulator"} \
+    "${DEVECO_HOME}/Contents/tools/emulator/Emulator"; do
+    if [[ -n "${c}" && -x "${c}" ]]; then
       EMU_BIN="${c}"
       break
     fi
@@ -28,17 +26,16 @@ fi
 
 if [[ -z "${HDC:-}" ]]; then
   for c in \
-    "${COMMAND_LINE_TOOLS}/sdk/default/openharmony/toolchains/hdc" \
-    "${DEVECO_HOME}/Contents/sdk/default/openharmony/toolchains/hdc" \
-    "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc"; do
-    if [[ -x "${c}" ]]; then
+    ${COMMAND_LINE_TOOLS:+"${COMMAND_LINE_TOOLS}/sdk/default/openharmony/toolchains/hdc"} \
+    "${DEVECO_HOME}/Contents/sdk/default/openharmony/toolchains/hdc"; do
+    if [[ -n "${c}" && -x "${c}" ]]; then
       HDC="${c}"
       break
     fi
   done
 fi
 HDC="${HDC:-$(command -v hdc || true)}"
-[[ -n "${HDC}" && -x "${HDC}" ]] || { echo "找不到 hdc" >&2; exit 1; }
+[[ -n "${HDC}" && -x "${HDC}" ]] || { echo "找不到 hdc（请安装 DevEco / command-line-tools，或设置 HDC）" >&2; exit 1; }
 export PATH="$(dirname "${HDC}"):${PATH}"
 export HDC
 
@@ -62,8 +59,6 @@ fi
 mkdir -p "${IMAGE_ROOT}" "${TMPDIR}"
 if [[ ! -e "${IMAGE_ROOT}/default" && -d "${DEVECO_HOME}/Contents/sdk/default" ]]; then
   ln -sfn "${DEVECO_HOME}/Contents/sdk/default" "${IMAGE_ROOT}/default"
-elif [[ ! -e "${IMAGE_ROOT}/default" && -d "/Applications/DevEco-Studio.app/Contents/sdk/default" ]]; then
-  ln -sfn "/Applications/DevEco-Studio.app/Contents/sdk/default" "${IMAGE_ROOT}/default"
 fi
 mkdir -p "${HOME}/Library/Huawei"
 ln -sfn "${IMAGE_ROOT}" "${HOME}/Library/Huawei/Sdk"
@@ -74,7 +69,7 @@ yes | "${EMU_BIN}" -license accept >/dev/null 2>&1 || true
 LOG="${TMPDIR}/harmony-emulator.log"
 echo "启动鸿蒙模拟器: ${EMULATOR_NAME}"
 START_ARGS=(-start "${EMULATOR_NAME}" -imageRoot "${IMAGE_ROOT}" -hdcPort "${EMU_HDC_PORT}")
-if [[ -d "${INSTANCE_PATH}" ]]; then
+if [[ -n "${INSTANCE_PATH}" && -d "${INSTANCE_PATH}" ]]; then
   START_ARGS+=(-instancePath "${INSTANCE_PATH}")
 fi
 nohup "${EMU_BIN}" "${START_ARGS[@]}" >"${LOG}" 2>&1 &

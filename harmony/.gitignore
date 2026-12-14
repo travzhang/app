@@ -31,3 +31,6 @@ hvigor/hvigor-wrapper.js
 .clangd
 .clang-format
 .clang-tidy
+
+# RNOH hvigor 插件短路径拷贝（prepare-harmony-hvigor-plugin.sh 生成）
+hvigor/plugins/
