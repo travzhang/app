@@ -20,9 +20,13 @@ jobs:
     timeout-minutes: 75
     env:
       CI: "true"
+      APP_ID: com.yourorgname.app
       IOS_BUNDLE_ID: com.yourorgname.app
+      MIDSCENE_WDA_HOST: 127.0.0.1
+      MIDSCENE_WDA_PORT: "8100"
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
+      NO_PROXY: 127.0.0.1,localhost,::1
 
     steps:
       - name: Checkout
@@ -101,12 +105,19 @@ jobs:
           bash e2e/scripts/ensure-ios-simulator.sh
           echo "simulator_boot_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Install Maestro
-        run: |
-          curl -fsSL "https://get.maestro.mobile.dev" | bash
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Cache WebDriverAgent
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/WebDriverAgent
+            ${{ runner.temp }}/wda-derived
+          key: wda-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Run smoke on simulator
+        env:
+          WDA_ROOT: ${{ runner.temp }}/WebDriverAgent
+          WDA_DERIVED_DATA: ${{ runner.temp }}/wda-derived
+          TMPDIR: ${{ runner.temp }}
         run: |
           start=$(date +%s)
           mkdir -p artifacts
@@ -146,8 +157,8 @@ jobs:
             echo "| pod install | ${pod_install_s:-n/a} |"
             echo "| xcodebuild Release | ${xcodebuild_s:-n/a} |"
             echo "| simulator boot | ${simulator_boot_s:-n/a} |"
-            echo "| smoke script | ${smoke_script_s:-n/a} |"
+            echo "| smoke script (WDA + Midscene) | ${smoke_script_s:-n/a} |"
             echo "| CocoaPods cache hit | ${{ steps.pods-cache.outputs.cache-hit }} |"
             echo ""
-            echo "SIM_UDID=\`${SIM_UDID:-n/a}\`"
+            echo "SIM_UDID=\`${SIM_UDID:-n/a}\` · 断言走 \`@midscene/ios\` + WDA \`/source\`"
           } >> "$GITHUB_STEP_SUMMARY"

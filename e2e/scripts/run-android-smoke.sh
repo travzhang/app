@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Android 冒烟：Release APK（内嵌 bundle，不启 Metro）→ 模拟器 → vitest
+# Android 冒烟：Release APK（内嵌 bundle，不启 Metro）→ 模拟器 → Midscene vitest
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

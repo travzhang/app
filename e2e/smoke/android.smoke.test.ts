@@ -1,83 +1,85 @@
+/**
+ * Android 冒烟：启动 App → 必须看到 Welcome to React Native。
+ */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AndroidDevice, getConnectedDevices } from "@midscene/android";
+import { afterEach, beforeEach, expect, test } from "vitest";
 
-const PACKAGE_ID = process.env.ANDROID_APP_ID ?? "com.yourorgname.app";
-const MAIN_ACTIVITY = `${PACKAGE_ID}/${PACKAGE_ID}.MainActivity`;
-const WELCOME_TEXT = "Welcome to React Native";
-const POLL_MS = 2_000;
-const MAX_WAIT_MS = 90_000;
+import { ANDROID_APP_ID, ANDROID_LAUNCH_TARGET } from "./constants";
+import {
+  textFromAccessibilityXml,
+  textFromElements,
+  waitForWelcomeScreen,
+  WELCOME_TEXT,
+} from "./welcome-screen";
 
-function adb(args: string[], opts?: { allowFail?: boolean }): string {
-  try {
-    return execFileSync("adb", args, {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-  } catch (error) {
-    if (opts?.allowFail) {
-      return "";
-    }
-    throw error;
+let device: AndroidDevice | undefined;
+let udid = "";
+
+beforeEach(async () => {
+  const devices = await getConnectedDevices();
+  if (devices.length === 0) {
+    throw new Error("没有已连接的 Android 设备/模拟器（adb devices 为空）");
   }
-}
+  udid = devices[0]!.udid;
+  device = new AndroidDevice(udid);
+  await device.connect();
+});
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function dumpUiXml(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), "rn-smoke-"));
-  const remote = "/sdcard/window_dump.xml";
-  const local = path.join(dir, "window_dump.xml");
+afterEach(async () => {
+  const current = device;
+  device = undefined;
+  if (!current) return;
   try {
-    adb(["shell", "uiautomator", "dump", remote], { allowFail: true });
-    adb(["pull", remote, local], { allowFail: true });
-    return readFileSync(local, "utf8");
+    await current.terminate(ANDROID_APP_ID);
   } catch {
-    return "";
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // ignore
+  }
+  await current.destroy();
+});
+
+function adbShell(command: string): string {
+  return execFileSync("adb", ["-s", udid, "shell", command], {
+    encoding: "utf8",
+  });
+}
+
+function dumpUiAutomatorXml(): string {
+  try {
+    adbShell("uiautomator dump /sdcard/window_dump.xml");
+    return adbShell("cat /sdcard/window_dump.xml");
+  } catch (error) {
+    return `uiautomator dump failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
-function isAppProcessAlive(): boolean {
-  const out = adb(["shell", "pidof", PACKAGE_ID], { allowFail: true }).trim();
-  return out.length > 0;
-}
+test("Android 打开后进入 Welcome 首屏", async () => {
+  if (!device) throw new Error("Device 未初始化");
 
-describe("Android smoke", () => {
-  beforeAll(async () => {
-    adb(["shell", "am", "force-stop", PACKAGE_ID], { allowFail: true });
-    adb(["shell", "am", "start", "-W", "-n", MAIN_ACTIVITY]);
-    // Give RN a moment to mount the first screen.
-    await sleep(3_000);
-  });
+  adbShell(`am force-stop ${ANDROID_APP_ID}`);
+  await device.launch(ANDROID_LAUNCH_TARGET);
 
-  afterAll(() => {
-    adb(["shell", "am", "force-stop", PACKAGE_ID], { allowFail: true });
-  });
-
-  it("keeps the process alive after launch", () => {
-    expect(isAppProcessAlive()).toBe(true);
-  });
-
-  it("renders the Welcome to React Native screen", async () => {
-    const deadline = Date.now() + MAX_WAIT_MS;
-    let xml = "";
-
-    while (Date.now() < deadline) {
-      expect(isAppProcessAlive()).toBe(true);
-      xml = dumpUiXml();
-      if (xml.includes(WELCOME_TEXT)) {
-        break;
-      }
-      await sleep(POLL_MS);
+  const blob = await waitForWelcomeScreen(async () => {
+    const fromDump = textFromAccessibilityXml(dumpUiAutomatorXml());
+    if (fromDump.includes(WELCOME_TEXT)) {
+      return fromDump;
     }
-
-    expect(xml).toContain(WELCOME_TEXT);
+    try {
+      const elements = await device!.getElementsInfo();
+      return `${fromDump}\n${textFromElements(elements)}`;
+    } catch {
+      return fromDump;
+    }
   });
+
+  expect(blob).toContain(WELCOME_TEXT);
+
+  const pid = adbShell(`pidof -s ${ANDROID_APP_ID}`).trim();
+  expect(pid, "App 进程应存在").toMatch(/^\d+$/);
+
+  const focus = adbShell(
+    "dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' | head -n 5",
+  );
+  expect(focus).toContain(ANDROID_APP_ID);
 });
