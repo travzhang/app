@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "smoke:android": "bash e2e/scripts/run-android-smoke.sh",
     "smoke:ios": "bash e2e/scripts/run-ios-smoke.sh",
-    "smoke:harmony": "bash e2e/scripts/run-harmony-smoke.sh"
+    "smoke:harmony": "bash e2e/scripts/run-harmony-smoke.sh",
+    "prepare": "simple-git-hooks"
   },
   "dependencies": {
     "@react-native-oh/react-native-harmony": "0.86.2",
@@ -38,10 +39,21 @@
     "@react-native/metro-config": "0.86.3",
     "@react-native/typescript-config": "0.86.3",
     "@types/react": "^19.2.0",
+    "lint-staged": "^17.6.0",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
+    "simple-git-hooks": "^2.14.0",
     "typescript": "^7.0.2",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm lint-staged"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}": [
+      "oxfmt --no-error-on-unmatched-pattern",
+      "oxlint"
+    ]
   },
   "engines": {
     "node": ">=20",
