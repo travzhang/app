@@ -22,14 +22,22 @@
     "prepare": "simple-git-hooks"
   },
   "dependencies": {
+    "@gorhom/bottom-sheet": "5.2.14",
     "@react-native-oh/react-native-harmony": "0.86.2",
     "@react-native-oh/react-native-harmony-cli": "0.86.2",
     "@react-native/new-app-screen": "0.86.3",
+    "@react-navigation/bottom-tabs": "^7.22.1",
+    "@react-navigation/native": "^7.5.3",
+    "@react-navigation/native-stack": "^7.21.2",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-gesture-handler": "^2.33.1",
+    "react-native-reanimated": "4.7.2",
     "react-native-safe-area-context": "^5.5.2",
-    "react-native-web": "^0.22.0"
+    "react-native-screens": "^4.31.0",
+    "react-native-web": "^0.22.0",
+    "react-native-worklets": "0.13.2"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

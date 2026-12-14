@@ -1,5 +1,5 @@
 /**
- * iOS 冒烟：启动 App → 必须看到 Welcome to React Native（WDA /source 验文案）。
+ * iOS 冒烟：启动 App → 必须看到媒体列表和底部标签（WDA /source 验文案）。
  */
 import { execFileSync } from "node:child_process";
 
@@ -7,7 +7,7 @@ import { IOSDevice } from "@midscene/ios";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { APP_ID } from "./constants";
-import { textFromAccessibilityXml, waitForWelcomeScreen, WELCOME_TEXT } from "./welcome-screen";
+import { HOME_TITLE, textFromAccessibilityXml, waitForHomeScreen } from "./welcome-screen";
 
 process.env.NO_PROXY = [process.env.NO_PROXY, "127.0.0.1", "localhost", "::1"]
   .filter(Boolean)
@@ -57,16 +57,16 @@ async function fetchWdaSource(): Promise<string> {
   return typeof body.value === "string" ? body.value : JSON.stringify(body);
 }
 
-test("iOS 打开后进入 Welcome 首屏", async () => {
+test("iOS 打开后进入媒体列表", async () => {
   if (!device) throw new Error("Device 未初始化");
 
   await device.launch(APP_ID);
 
-  const blob = await waitForWelcomeScreen(async () =>
+  const blob = await waitForHomeScreen(async () =>
     textFromAccessibilityXml(await fetchWdaSource()),
   );
 
-  expect(blob).toContain(WELCOME_TEXT);
+  expect(blob).toContain(HOME_TITLE);
 
   const apps = execFileSync("xcrun", ["simctl", "listapps", "booted"], {
     encoding: "utf8",

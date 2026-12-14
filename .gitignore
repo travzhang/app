@@ -66,6 +66,9 @@ yarn-error.log
 # testing
 /coverage
 
+# Web 构建产物
+web/dist/
+
 # Yarn
 .yarn/*
 !.yarn/patches

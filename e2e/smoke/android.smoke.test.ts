@@ -1,5 +1,5 @@
 /**
- * Android 冒烟：启动 App → 必须看到 Welcome to React Native。
+ * Android 冒烟：启动 App → 必须看到媒体列表和底部标签。
  */
 import { execFileSync } from "node:child_process";
 
@@ -8,10 +8,10 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { ANDROID_APP_ID, ANDROID_LAUNCH_TARGET } from "./constants";
 import {
+  HOME_TITLE,
   textFromAccessibilityXml,
   textFromElements,
-  waitForWelcomeScreen,
-  WELCOME_TEXT,
+  waitForHomeScreen,
 } from "./welcome-screen";
 
 let device: AndroidDevice | undefined;
@@ -54,15 +54,15 @@ function dumpUiAutomatorXml(): string {
   }
 }
 
-test("Android 打开后进入 Welcome 首屏", async () => {
+test("Android 打开后进入媒体列表", async () => {
   if (!device) throw new Error("Device 未初始化");
 
   adbShell(`am force-stop ${ANDROID_APP_ID}`);
   await device.launch(ANDROID_LAUNCH_TARGET);
 
-  const blob = await waitForWelcomeScreen(async () => {
+  const blob = await waitForHomeScreen(async () => {
     const fromDump = textFromAccessibilityXml(dumpUiAutomatorXml());
-    if (fromDump.includes(WELCOME_TEXT)) {
+    if (fromDump.includes(HOME_TITLE)) {
       return fromDump;
     }
     try {
@@ -73,7 +73,7 @@ test("Android 打开后进入 Welcome 首屏", async () => {
     }
   });
 
-  expect(blob).toContain(WELCOME_TEXT);
+  expect(blob).toContain(HOME_TITLE);
 
   const pid = adbShell(`pidof -s ${ANDROID_APP_ID}`).trim();
   expect(pid, "App 进程应存在").toMatch(/^\d+$/);

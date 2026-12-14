@@ -21,12 +21,12 @@ struct Index {
         }
         RNApp({
           rnInstanceConfig: {
-            name: "AwesomeProject",
+            name: "app",
             createRNPackages: getRNOHPackages,
             fontResourceByFontFamily: {},
             enableDebugger: this.rnohCoreContext?.isDebugModeEnabled,
           },
-          appKey: "AwesomeProject",
+          appKey: "app",
           jsBundleProvider: this.rnohCoreContext?.isDebugModeEnabled ?
             new AnyJSBundleProvider([
               new MetroJSBundleProvider(),

@@ -2,7 +2,9 @@
 # 确保有一台 iOS 模拟器在线（CI 里可预先 export SIM_UDID）
 set -euo pipefail
 
-pick_simulator() {
+# 按优先级把可用 iPhone 的 UDID 打到 stdout，一行一个。
+# 已开机的普通 iPhone 优先，避免去拉一台更新但起不来的机型（例如 iPhone Duo）。
+pick_simulators() {
   python3 - <<'PY'
 import json, subprocess, sys
 
@@ -10,33 +12,44 @@ data = json.loads(
     subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
 )
 
-preferred = ("iPhone 16", "iPhone 15", "iPhone 14", "iPhone")
-selected = None
+prefixes = (
+    "iPhone 17 Pro",
+    "iPhone 17",
+    "iPhone 16",
+    "iPhone 15",
+    "iPhone 14",
+    "iPhone SE",
+    "iPhone Air",
+    "iPhone",
+)
 
-for runtime in sorted(data.get("devices", {}), reverse=True):
+candidates = []
+for runtime, devices in data.get("devices", {}).items():
     if "iOS" not in runtime and "iphonesos" not in runtime.lower():
         continue
-    devices = [
-        d for d in data["devices"][runtime]
-        if d.get("isAvailable") and "iPhone" in d.get("name", "")
-    ]
-    if not devices:
-        continue
-    for name in preferred:
-        match = next((d for d in devices if d["name"].startswith(name)), None)
-        if match:
-            selected = match
-            break
-    if selected is None:
-        selected = devices[0]
-    if selected:
-        print(selected["udid"])
-        print(selected["name"], file=sys.stderr)
-        print(runtime, file=sys.stderr)
-        sys.exit(0)
+    for device in devices:
+        name = device.get("name", "")
+        if device.get("isAvailable") and "iPhone" in name:
+            candidates.append((runtime, device))
 
-sys.stderr.write("未找到可用的 iPhone 模拟器\n")
-sys.exit(1)
+if not candidates:
+    sys.stderr.write("未找到可用的 iPhone 模拟器\n")
+    sys.exit(1)
+
+runtimes = sorted({runtime for runtime, _ in candidates}, reverse=True)
+runtime_rank = {runtime: index for index, runtime in enumerate(runtimes)}
+
+def sort_key(item):
+    runtime, device = item
+    name = device["name"]
+    prefix_rank = next((index for index, prefix in enumerate(prefixes) if name.startswith(prefix)), 50)
+    weird = 1 if ("Duo" in name or "Pair" in name) else 0
+    booted = 0 if device.get("state") == "Booted" else 1
+    return (weird, booted, prefix_rank, runtime_rank[runtime])
+
+for runtime, device in sorted(candidates, key=sort_key):
+    print(device["udid"])
+    print(f"{device['name']} {device.get('state', '')} {runtime}", file=sys.stderr)
 PY
 }
 
@@ -45,36 +58,62 @@ is_booted() {
   xcrun simctl list devices | grep "$udid" | grep -q "(Booted)"
 }
 
-if [[ -n "${SIM_UDID:-}" ]]; then
-  UDID="$SIM_UDID"
-else
-  UDID="$(pick_simulator)"
-fi
-
-export SIM_UDID="$UDID"
-
-if is_booted "$UDID"; then
-  echo "已有 iOS 模拟器在线: $UDID"
-  xcrun simctl list devices | grep "$UDID" || true
-  # 供后续步骤 / GITHUB_ENV 使用
+publish_udid() {
+  local udid="$1"
+  export SIM_UDID="$udid"
   if [[ -n "${GITHUB_ENV:-}" ]]; then
-    echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+    echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
   fi
-  exit 0
+  # 父进程用 bash 调用本脚本时读不到 export，靠这一行取回
+  echo "SIM_UDID=$udid"
+}
+
+CANDIDATES=()
+if [[ -n "${SIM_UDID:-}" ]]; then
+  CANDIDATES+=("$SIM_UDID")
+else
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && CANDIDATES+=("$line")
+  done < <(pick_simulators)
 fi
 
-if [[ "${CI:-}" == "true" || "${SKIP_EMULATOR_START:-}" == "1" ]]; then
+if [[ ${#CANDIDATES[@]} -eq 0 ]]; then
+  echo "未找到可用的 iPhone 模拟器" >&2
+  exit 1
+fi
+
+for UDID in "${CANDIDATES[@]}"; do
+  if is_booted "$UDID"; then
+    echo "已有 iOS 模拟器在线: $UDID"
+    xcrun simctl list devices | grep "$UDID" || true
+    publish_udid "$UDID"
+    exit 0
+  fi
+
   if [[ "${SKIP_EMULATOR_START:-}" == "1" ]]; then
-    echo "SKIP_EMULATOR_START=1 但模拟器未 Boot，尝试 boot: $UDID"
+    echo "SKIP_EMULATOR_START=1 但模拟器未 Boot: $UDID" >&2
+    continue
   fi
-fi
 
-echo "启动 iOS 模拟器: $UDID"
-xcrun simctl boot "$UDID" 2>/dev/null || true
-xcrun simctl bootstatus "$UDID" -b
+  echo "启动 iOS 模拟器: $UDID"
+  if ! xcrun simctl boot "$UDID" 2>/dev/null; then
+    if ! is_booted "$UDID"; then
+      echo "boot 失败，换下一台: $UDID" >&2
+      continue
+    fi
+  fi
+  if ! xcrun simctl bootstatus "$UDID" -b; then
+    echo "bootstatus 失败，换下一台: $UDID" >&2
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+    continue
+  fi
+  if is_booted "$UDID"; then
+    publish_udid "$UDID"
+    echo "iOS 模拟器已开机: $UDID"
+    exit 0
+  fi
+  echo "模拟器没有进入 Booted，换下一台: $UDID" >&2
+done
 
-if [[ -n "${GITHUB_ENV:-}" ]]; then
-  echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
-fi
-
-echo "iOS 模拟器已开机: $UDID"
+echo "没有能开机的 iPhone 模拟器" >&2
+exit 1

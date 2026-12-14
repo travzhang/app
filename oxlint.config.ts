@@ -4,7 +4,7 @@ export default defineConfig({
   $schema: "./node_modules/oxlint/configuration_schema.json",
   plugins: ["import", "typescript", "unicorn", "oxc"],
   // RN CLI 用 require 加载，必须保持 CommonJS
-  ignorePatterns: ["**/react-native.config.js"],
+  ignorePatterns: ["**/react-native.config.js", "web/dist/**"],
   env: {
     builtin: true,
   },

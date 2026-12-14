@@ -15,7 +15,20 @@ export NO_PROXY="127.0.0.1,localhost,::1"
 export no_proxy="${NO_PROXY}"
 unset ALL_PROXY HTTP_PROXY HTTPS_PROXY all_proxy http_proxy https_proxy || true
 
-bash "${ROOT}/e2e/scripts/ensure-ios-simulator.sh"
+# 子进程里的 export 传不回当前 shell。CI 会事先写好 SIM_UDID；本地从脚本输出取回。
+ensure_log="$(mktemp)"
+set +e
+bash "${ROOT}/e2e/scripts/ensure-ios-simulator.sh" | tee "$ensure_log"
+ensure_status="${PIPESTATUS[0]}"
+set -e
+if [[ "$ensure_status" -ne 0 ]]; then
+  rm -f "$ensure_log"
+  exit "$ensure_status"
+fi
+if [[ -z "${SIM_UDID:-}" ]]; then
+  SIM_UDID="$(sed -n 's/^SIM_UDID=//p' "$ensure_log" | tail -n 1)"
+fi
+rm -f "$ensure_log"
 UDID="${SIM_UDID:?SIM_UDID not set}"
 export IOS_SIM_UDID="${UDID}"
 
@@ -23,7 +36,8 @@ build_app() {
   echo "pod install..."
   (
     cd "${ROOT}/ios"
-    if [[ -f "${ROOT}/Gemfile" ]]; then
+    # CI 用 Gemfile 里的 cocoapods。本机没装 bundle 时退回 PATH 上的 pod。
+    if [[ -f "${ROOT}/Gemfile" ]] && bundle check >/dev/null 2>&1; then
       bundle exec pod install
     else
       pod install

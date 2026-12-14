@@ -1,12 +1,13 @@
 /**
- * RN 模板首屏断言（不调 AI）。
+ * 首页断言（不调 AI）。
  *
- * 注意：RN Fabric 下 Midscene getElementsInfo 常抽不到 StaticText，
- * iOS 用 WDA /source，Android 用 uiautomator dump，鸿蒙用 aa dump / uitest。
+ * 首屏是媒体列表，底部悬浮着首页 / 广场 / 设置。
+ * RN Fabric 下 Midscene getElementsInfo 常抽不到 StaticText，
+ * iOS 用 WDA /source，Android 用 uiautomator dump。
  */
-export const WELCOME_TEXT = "Welcome to React Native";
+export const HOME_TITLE = "媒体列表";
 
-export const WELCOME_SCREEN_REQUIRED = [[WELCOME_TEXT]] as const;
+export const HOME_SCREEN_REQUIRED = [[HOME_TITLE], ["首页"], ["广场"], ["设置"]] as const;
 
 export type TextBlobSource = () => Promise<string>;
 
@@ -14,10 +15,10 @@ export function normalizeUiText(blob: string): string {
   return blob.replace(/\u00a0/g, " ").replace(/\s+/g, " ");
 }
 
-export function welcomeScreenMissingGroups(blob: string): string[] {
+export function homeScreenMissingGroups(blob: string): string[] {
   const text = normalizeUiText(blob);
   const missing: string[] = [];
-  for (const group of WELCOME_SCREEN_REQUIRED) {
+  for (const group of HOME_SCREEN_REQUIRED) {
     if (!group.some((needle) => text.includes(needle))) {
       missing.push(group.join(" | "));
     }
@@ -69,7 +70,7 @@ export function textFromAccessibilityXml(xml: string): string {
   return parts.join("\n");
 }
 
-export async function waitForWelcomeScreen(
+export async function waitForHomeScreen(
   getBlob: TextBlobSource,
   options?: { timeoutMs?: number; intervalMs?: number },
 ): Promise<string> {
@@ -77,11 +78,11 @@ export async function waitForWelcomeScreen(
   const intervalMs = options?.intervalMs ?? 1_500;
   const started = Date.now();
   let lastBlob = "";
-  let lastMissing = WELCOME_SCREEN_REQUIRED.map((g) => g.join(" | "));
+  let lastMissing = HOME_SCREEN_REQUIRED.map((g) => g.join(" | "));
 
   while (Date.now() - started < timeoutMs) {
     lastBlob = await getBlob();
-    lastMissing = welcomeScreenMissingGroups(lastBlob);
+    lastMissing = homeScreenMissingGroups(lastBlob);
     if (lastMissing.length === 0) {
       return lastBlob;
     }
