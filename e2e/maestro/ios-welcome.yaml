@@ -1,0 +1,6 @@
+# App 已由 vitest beforeAll / simctl 拉起；此处只断言首屏文案
+appId: com.yourorgname.app
+---
+- extendedWaitUntil:
+    visible: "Welcome to React Native"
+    timeout: 90000
