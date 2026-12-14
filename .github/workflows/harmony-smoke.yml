@@ -1,8 +1,8 @@
 name: 鸿蒙冒烟
 
-# 使用 GitHub Actions macOS runner。临时目录用 runner.temp。
-# 工具链默认探测 /Applications/DevEco-Studio.app；也可通过环境变量覆盖：
-# DEVECO_HOME / COMMAND_LINE_TOOLS / HVIGOR / OHPM / HDC
+# 使用 isaced/setup-ohos 在 GitHub-hosted Ubuntu 上安装 DevEco CLI（hvigorw/ohpm/SDK）。
+# 该 Action 不提供模拟器 / hdc 设备冒烟，仅验证 Release HAP 能打出。
+# 文档：https://github.com/isaced/setup-ohos
 
 on:
   push:
@@ -18,9 +18,9 @@ permissions:
   contents: read
 
 jobs:
-  smoke-harmony:
-    name: 鸿蒙模拟器冒烟
-    runs-on: macos-15
+  build-harmony:
+    name: 鸿蒙 HAP 构建
+    runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       CI: "true"
@@ -29,9 +29,6 @@ jobs:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
       NODE_OPTIONS: "--dns-result-order=ipv4first"
-      DEVECO_HOME: /Applications/DevEco-Studio.app
-      HDC_SERVER_PORT: "7035"
-      EMULATOR_NAME: Phone70
 
     steps:
       - name: 检出代码
@@ -49,57 +46,14 @@ jobs:
           node-version: "22"
           cache: pnpm
 
-      - name: 配置临时目录与工具链
-        run: |
-          set -euo pipefail
-          {
-            echo "TMPDIR=${RUNNER_TEMP}"
-            echo "TEMP=${RUNNER_TEMP}"
-            echo "TMP=${RUNNER_TEMP}"
-            echo "HVIGOR_USER_HOME=${RUNNER_TEMP}/hvigor-home"
-            echo "IMAGE_ROOT=${RUNNER_TEMP}/harmony-emulator-sdk"
-          } >> "$GITHUB_ENV"
-
-          DEVECO_HOME="${DEVECO_HOME:-/Applications/DevEco-Studio.app}"
-          if [[ -n "${COMMAND_LINE_TOOLS:-}" && -x "${COMMAND_LINE_TOOLS}/hvigor/bin/hvigorw" ]]; then
-            HVIGOR="${COMMAND_LINE_TOOLS}/hvigor/bin/hvigorw"
-            OHPM="${COMMAND_LINE_TOOLS}/ohpm/bin/ohpm"
-            DEVECO_SDK_HOME="${COMMAND_LINE_TOOLS}/sdk"
-            PATH="${COMMAND_LINE_TOOLS}/ohpm/bin:${COMMAND_LINE_TOOLS}/hvigor/bin:${PATH}"
-          elif [[ -x "${DEVECO_HOME}/Contents/tools/hvigor/bin/hvigorw" ]]; then
-            HVIGOR="${DEVECO_HOME}/Contents/tools/hvigor/bin/hvigorw"
-            OHPM="${DEVECO_HOME}/Contents/tools/ohpm/bin/ohpm"
-            DEVECO_SDK_HOME="${DEVECO_HOME}/Contents/sdk"
-            PATH="${DEVECO_HOME}/Contents/tools/node/bin:${DEVECO_HOME}/Contents/tools/ohpm/bin:${DEVECO_HOME}/Contents/tools/hvigor/bin:${DEVECO_HOME}/Contents/sdk/default/openharmony/toolchains:${PATH}"
-          else
-            echo "未找到 hvigorw。GitHub-hosted macOS 默认不带 DevEco；请在 runner 镜像预装，或设置 DEVECO_HOME / COMMAND_LINE_TOOLS。"
-            exit 1
-          fi
-          HDC="${DEVECO_SDK_HOME}/default/openharmony/toolchains/hdc"
-          [[ -x "${OHPM}" ]]
-          [[ -x "${HDC}" ]]
-          mkdir -p "${RUNNER_TEMP}/hvigor-home"
-          {
-            echo "DEVECO_HOME=${DEVECO_HOME}"
-            echo "HVIGOR=${HVIGOR}"
-            echo "OHPM=${OHPM}"
-            echo "DEVECO_SDK_HOME=${DEVECO_SDK_HOME}"
-            echo "HDC=${HDC}"
-            echo "HDC_HOME=$(dirname "${HDC}")"
-            echo "PATH=${PATH}:$(dirname "${HDC}")"
-          } >> "$GITHUB_ENV"
-          "${HDC}" version || true
-
-      - name: 预装 hvigor 所需 pnpm@8.13.1
-        run: |
-          set -euo pipefail
-          TOOLS="${HVIGOR_USER_HOME}/wrapper/tools"
-          mkdir -p "$TOOLS"
-          if [[ ! -x "${TOOLS}/node_modules/.bin/pnpm" ]]; then
-            printf '%s\n' '{"dependencies":{"pnpm":"8.13.1"}}' > "${TOOLS}/package.json"
-            (cd "$TOOLS" && npm install --no-fund --no-audit)
-          fi
-          "${TOOLS}/node_modules/.bin/pnpm" -v
+      - name: 安装鸿蒙工具链（setup-ohos）
+        id: ohos
+        uses: isaced/setup-ohos@v1
+        with:
+          hvigor: true
+          tools: none
+          jdk-version: "17"
+          pnpm-version: "8.13.1"
 
       - name: 安装依赖
         run: |
@@ -111,32 +65,31 @@ jobs:
         timeout-minutes: 45
         run: |
           start=$(date +%s)
+          # setup-ohos 导出 DEVECO_ROOT / DEVECO_SDK_HOME，并把 hvigorw、ohpm 加入 PATH
+          export TMPDIR="${RUNNER_TEMP}"
+          export HVIGOR_USER_HOME="${RUNNER_TEMP}/hvigor-home"
+          export DEVECO_HOME="${DEVECO_ROOT:-${DEVECO_HOME:-}}"
+          command -v hvigorw
+          command -v ohpm
           BUILD_MODE=release pnpm build:harmony
           HAP="$(find harmony/entry/build -name '*.hap' | head -n1)"
           [[ -f "$HAP" ]]
-          echo "HARMONY_HAP_PATH=${GITHUB_WORKSPACE}/${HAP}" >> "$GITHUB_ENV"
           echo "harmony_build_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
           ls -lh "$HAP"
-
-      - name: 起模拟器并跑冒烟
-        run: |
-          start=$(date +%s)
-          export SKIP_BUILD=1
-          export BUILD_MODE=release
-          bash e2e/scripts/run-harmony-smoke.sh
-          echo "smoke_script_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: 写入耗时摘要
         if: always()
         run: |
           {
-            echo "## 鸿蒙模拟器冒烟 · 耗时"
+            echo "## 鸿蒙 HAP 构建 · 耗时"
             echo ""
             echo "| 阶段 | 秒 |"
             echo "| --- | ---: |"
             echo "| pnpm 安装依赖 | ${pnpm_install_s:-无} |"
             echo "| 打 Release HAP | ${harmony_build_s:-无} |"
-            echo "| 冒烟脚本（模拟器 + Midscene） | ${smoke_script_s:-无} |"
             echo ""
-            echo "APP_ID=\`${APP_ID}\` · BUILD_MODE=\`${BUILD_MODE}\` · 断言走 \`@midscene/harmony\`"
+            echo "工具链：\`isaced/setup-ohos@v1\`（\`hvigor: true\`）"
+            echo ""
+            echo "> 该 Action **不含模拟器**；本 job 只验证 HAP 可构建。"
+            echo "> 设备 / Midscene 冒烟需另接真机或带模拟器的环境。"
           } >> "$GITHUB_STEP_SUMMARY"

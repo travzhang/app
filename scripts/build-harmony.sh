@@ -15,20 +15,46 @@ resolve_tools() {
   if [[ -n "${HVIGOR:-}" && -x "${HVIGOR}" && -n "${OHPM:-}" && -x "${OHPM}" ]]; then
     return 0
   fi
+
+  # isaced/setup-ohos：DEVECO_ROOT + PATH 上的 hvigorw/ohpm
+  if command -v hvigorw >/dev/null 2>&1 && command -v ohpm >/dev/null 2>&1; then
+    HVIGOR="$(command -v hvigorw)"
+    OHPM="$(command -v ohpm)"
+    if [[ -n "${DEVECO_SDK_HOME:-}" ]]; then
+      :
+    elif [[ -n "${DEVECO_ROOT:-}" && -d "${DEVECO_ROOT}/sdk" ]]; then
+      export DEVECO_SDK_HOME="${DEVECO_ROOT}/sdk"
+    fi
+    return 0
+  fi
+
+  if [[ -n "${DEVECO_ROOT:-}" && -x "${DEVECO_ROOT}/bin/hvigorw" ]]; then
+    HVIGOR="${DEVECO_ROOT}/bin/hvigorw"
+    OHPM="${DEVECO_ROOT}/bin/ohpm"
+    export DEVECO_SDK_HOME="${DEVECO_SDK_HOME:-${DEVECO_ROOT}/sdk}"
+    export PATH="${DEVECO_ROOT}/bin:${PATH}"
+    return 0
+  fi
+
   if [[ -n "${COMMAND_LINE_TOOLS:-}" && -x "${COMMAND_LINE_TOOLS}/hvigor/bin/hvigorw" ]]; then
     HVIGOR="${COMMAND_LINE_TOOLS}/hvigor/bin/hvigorw"
     OHPM="${COMMAND_LINE_TOOLS}/ohpm/bin/ohpm"
     export DEVECO_SDK_HOME="${COMMAND_LINE_TOOLS}/sdk"
     export PATH="${COMMAND_LINE_TOOLS}/ohpm/bin:${COMMAND_LINE_TOOLS}/hvigor/bin:${PATH}"
-  elif [[ -x "${DEVECO_HOME}/Contents/tools/hvigor/bin/hvigorw" ]]; then
+    return 0
+  fi
+
+  DEVECO_HOME="${DEVECO_HOME:-/Applications/DevEco-Studio.app}"
+  if [[ -x "${DEVECO_HOME}/Contents/tools/hvigor/bin/hvigorw" ]]; then
     HVIGOR="${DEVECO_HOME}/Contents/tools/hvigor/bin/hvigorw"
     OHPM="${DEVECO_HOME}/Contents/tools/ohpm/bin/ohpm"
     export DEVECO_SDK_HOME="${DEVECO_HOME}/Contents/sdk"
     export PATH="${DEVECO_HOME}/Contents/tools/ohpm/bin:${DEVECO_HOME}/Contents/tools/hvigor/bin:${PATH}"
-  else
-    echo "未找到 hvigorw / ohpm。请安装 DevEco Studio，或设置 DEVECO_HOME / COMMAND_LINE_TOOLS / HVIGOR+OHPM。" >&2
-    exit 1
+    return 0
   fi
+
+  echo "未找到 hvigorw / ohpm。CI 请用 isaced/setup-ohos（hvigor: true），或设置 DEVECO_ROOT / DEVECO_HOME。" >&2
+  exit 1
 }
 
 resolve_tools
