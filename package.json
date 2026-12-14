@@ -9,6 +9,9 @@
     "ios": "react-native run-ios",
     "start": "react-native start",
     "build:harmony": "bash scripts/build-harmony.sh",
+    "web:dev": "vite --config web/vite.config.ts",
+    "web:build": "vite build --config web/vite.config.ts",
+    "web:start": "serve web/dist -s -l tcp://0.0.0.0:${PORT:-8000}",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
@@ -24,7 +27,8 @@
     "@react-native/new-app-screen": "0.86.3",
     "react": "19.2.3",
     "react-native": "0.86.3",
-    "react-native-safe-area-context": "^5.5.2"
+    "react-native-safe-area-context": "^5.5.2",
+    "react-native-web": "^0.22.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -45,6 +49,8 @@
     "oxlint": "^1.97.0",
     "simple-git-hooks": "^2.14.0",
     "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-rnw": "^0.0.13",
     "vitest": "^5.1.2"
   },
   "simple-git-hooks": {
