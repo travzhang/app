@@ -62,7 +62,6 @@ xcrun simctl install "${UDID}" "${APP_PATH}"
 
 bash "${ROOT}/e2e/scripts/start-wda.sh"
 
-mkdir -p "${ROOT}/artifacts"
 export SIM_UDID="${UDID}"
 export IOS_APP_PATH="${APP_PATH}"
 

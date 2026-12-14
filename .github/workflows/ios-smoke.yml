@@ -1,4 +1,4 @@
-name: iOS Smoke
+name: iOS 冒烟
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   smoke-ios:
-    name: iOS simulator smoke
+    name: iOS 模拟器冒烟
     runs-on: macos-15
     timeout-minutes: 75
     env:
@@ -29,32 +29,32 @@ jobs:
       NO_PROXY: 127.0.0.1,localhost,::1
 
     steps:
-      - name: Checkout
+      - name: 检出代码
         uses: actions/checkout@v4
 
       # 不写 version，沿用 package.json 的 packageManager
-      - name: Setup pnpm
+      - name: 安装 pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node
+      - name: 安装 Node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: pnpm
 
-      - name: Setup Ruby
+      - name: 安装 Ruby
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.2"
           bundler-cache: true
 
-      - name: Install dependencies
+      - name: 安装依赖
         run: |
           start=$(date +%s)
           pnpm install --frozen-lockfile
           echo "pnpm_install_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Cache CocoaPods
+      - name: 缓存 CocoaPods
         uses: actions/cache@v4
         id: pods-cache
         with:
@@ -66,7 +66,7 @@ jobs:
           restore-keys: |
             pods-${{ runner.os }}-
 
-      - name: Pod install
+      - name: 执行 pod install
         working-directory: ios
         run: |
           start=$(date +%s)
@@ -75,13 +75,13 @@ jobs:
               echo "pod_install_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
               exit 0
             fi
-            echo "::warning::pod install attempt $attempt failed, retrying..."
+            echo "::warning::pod install 第 ${attempt} 次失败，重试中…"
             sleep 5
           done
-          echo "::error::pod install failed 3 times"
+          echo "::error::pod install 连续失败 3 次"
           exit 1
 
-      - name: Build Release.app (iphonesimulator)
+      - name: 构建 Release.app（模拟器）
         timeout-minutes: 45
         run: |
           start=$(date +%s)
@@ -99,13 +99,13 @@ jobs:
           test -d ios/build/Build/Products/Release-iphonesimulator/app.app
           echo "xcodebuild_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Boot iOS simulator
+      - name: 启动 iOS 模拟器
         run: |
           start=$(date +%s)
           bash e2e/scripts/ensure-ios-simulator.sh
           echo "simulator_boot_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Cache WebDriverAgent
+      - name: 缓存 WebDriverAgent
         uses: actions/cache@v4
         with:
           path: |
@@ -113,52 +113,32 @@ jobs:
             ${{ runner.temp }}/wda-derived
           key: wda-${{ runner.os }}-${{ runner.arch }}-v1
 
-      - name: Run smoke on simulator
+      - name: 在模拟器上跑冒烟
         env:
           WDA_ROOT: ${{ runner.temp }}/WebDriverAgent
           WDA_DERIVED_DATA: ${{ runner.temp }}/wda-derived
           TMPDIR: ${{ runner.temp }}
         run: |
           start=$(date +%s)
-          mkdir -p artifacts
-          set +e
           export SKIP_BUILD=1
           export IOS_APP_PATH="${GITHUB_WORKSPACE}/ios/build/Build/Products/Release-iphonesimulator/app.app"
           bash e2e/scripts/run-ios-smoke.sh
-          code=$?
-          set -e
-          xcrun simctl io "$SIM_UDID" screenshot artifacts/ios-smoke.png || true
-          xcrun simctl spawn "$SIM_UDID" log show --last 5m --style compact \
-            --predicate 'processImagePath CONTAINS "app"' \
-            > artifacts/ios-sim-log.txt 2>/dev/null || true
           echo "smoke_script_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
-          exit "$code"
 
-      - name: Upload app and artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-smoke-${{ github.run_id }}
-          path: |
-            ios/build/Build/Products/Release-iphonesimulator/app.app
-            artifacts/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Job timing summary
+      - name: 写入耗时摘要
         if: always()
         run: |
           {
-            echo "## iOS smoke timing"
+            echo "## iOS 模拟器冒烟 · 耗时"
             echo ""
-            echo "| Stage | Seconds |"
+            echo "| 阶段 | 秒 |"
             echo "| --- | ---: |"
-            echo "| pnpm install | ${pnpm_install_s:-n/a} |"
-            echo "| pod install | ${pod_install_s:-n/a} |"
-            echo "| xcodebuild Release | ${xcodebuild_s:-n/a} |"
-            echo "| simulator boot | ${simulator_boot_s:-n/a} |"
-            echo "| smoke script (WDA + Midscene) | ${smoke_script_s:-n/a} |"
-            echo "| CocoaPods cache hit | ${{ steps.pods-cache.outputs.cache-hit }} |"
+            echo "| pnpm 安装依赖 | ${pnpm_install_s:-无} |"
+            echo "| pod install | ${pod_install_s:-无} |"
+            echo "| xcodebuild Release | ${xcodebuild_s:-无} |"
+            echo "| 模拟器开机 | ${simulator_boot_s:-无} |"
+            echo "| 冒烟脚本（WDA + Midscene） | ${smoke_script_s:-无} |"
+            echo "| CocoaPods 缓存命中 | ${{ steps.pods-cache.outputs.cache-hit }} |"
             echo ""
-            echo "SIM_UDID=\`${SIM_UDID:-n/a}\` · 断言走 \`@midscene/ios\` + WDA \`/source\`"
+            echo "SIM_UDID=\`${SIM_UDID:-无}\` · 断言走 \`@midscene/ios\` + WDA \`/source\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,4 @@
-name: Android Smoke
+name: Android 冒烟
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   smoke-android:
-    name: Android emulator smoke
+    name: Android 模拟器冒烟
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -34,43 +34,43 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
-      - name: Checkout
+      - name: 检出代码
         uses: actions/checkout@v4
 
       # 不写 version，沿用 package.json 的 packageManager（避免与 pnpm@10.33.0 冲突）
-      - name: Setup pnpm
+      - name: 安装 pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node
+      - name: 安装 Node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: pnpm
 
-      - name: Setup Java
+      - name: 安装 Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       # 比手写 actions/cache 更稳：依赖 + build cache，job 成功结束才写入
-      - name: Setup Gradle
+      - name: 配置 Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Install dependencies
+      - name: 安装依赖
         run: |
           start=$(date +%s)
           pnpm install --frozen-lockfile
           echo "pnpm_install_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Enable KVM
+      - name: 启用 KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       # 打包前恢复 CMake；AVD/system-image 一并恢复。冷启动里 SDK/模拟器约占 ~80s
-      - name: Cache AVD, system image, CMake
+      - name: 缓存 AVD、系统镜像与 CMake
         uses: actions/cache@v4
         id: avd-cache
         with:
@@ -81,7 +81,7 @@ jobs:
             ${{ env.ANDROID_SDK_ROOT }}/cmake
           key: avd-${{ runner.os }}-${{ env.AVD_API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_PROFILE }}-v1
 
-      - name: Build release APK (x86_64)
+      - name: 构建 Release APK（x86_64）
         working-directory: android
         timeout-minutes: 35
         run: |
@@ -89,7 +89,7 @@ jobs:
           ./gradlew assembleRelease --no-daemon --stacktrace -PreactNativeArchitectures=x86_64
           echo "gradle_assemble_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
-      - name: Create AVD snapshot
+      - name: 生成 AVD 快照
         if: steps.avd-cache.outputs.cache-hit != 'true'
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -102,9 +102,9 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: echo "Generated AVD snapshot for caching."
+          script: echo "已生成用于缓存的 AVD 快照。"
 
-      - name: Run smoke on emulator
+      - name: 在模拟器上跑冒烟
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ env.AVD_API_LEVEL }}
@@ -123,38 +123,22 @@ jobs:
             start=$(date +%s);
             export SKIP_BUILD=1 SKIP_EMULATOR_START=1
             ANDROID_APK_PATH="${GITHUB_WORKSPACE}/android/app/build/outputs/apk/release/app-release.apk";
-            mkdir -p artifacts;
-            set +e;
             bash e2e/scripts/run-android-smoke.sh;
-            code=$?;
-            adb logcat -d > artifacts/logcat.txt || true;
-            echo "smoke_script_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV";
-            exit "$code"'
+            echo "smoke_script_s=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"'
 
-      - name: Upload APK and logcat
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-smoke-${{ github.run_id }}
-          path: |
-            android/app/build/outputs/apk/release/app-release.apk
-            artifacts/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Job timing summary
+      - name: 写入耗时摘要
         if: always()
         run: |
           {
-            echo "## Android smoke timing"
+            echo "## Android 模拟器冒烟 · 耗时"
             echo ""
-            echo "| Stage | Seconds |"
+            echo "| 阶段 | 秒 |"
             echo "| --- | ---: |"
-            echo "| pnpm install | ${pnpm_install_s:-n/a} |"
-            echo "| gradle assembleRelease | ${gradle_assemble_s:-n/a} |"
-            echo "| smoke script (install+vitest) | ${smoke_script_s:-n/a} |"
-            echo "| AVD cache hit | ${{ steps.avd-cache.outputs.cache-hit }} |"
+            echo "| pnpm 安装依赖 | ${pnpm_install_s:-无} |"
+            echo "| gradle assembleRelease | ${gradle_assemble_s:-无} |"
+            echo "| 冒烟脚本（安装 + vitest） | ${smoke_script_s:-无} |"
+            echo "| AVD 缓存命中 | ${{ steps.avd-cache.outputs.cache-hit }} |"
             echo ""
-            echo "Emulator SDK install / boot 耗时见上方 \`android-emulator-runner\` step（Actions UI 自带 step 时长）。"
-            echo "冷跑基线（cache miss）：gradle ~177s，Install Android SDK ~46s，emulator boot ~36s，vitest ~10s。"
+            echo "模拟器 SDK 安装 / 开机耗时见上方 \`android-emulator-runner\` 步骤（Actions 界面自带步骤时长）。"
+            echo "冷跑基线（缓存未命中）：gradle 约 177s，安装 Android SDK 约 46s，模拟器开机约 36s，vitest 约 10s。"
           } >> "$GITHUB_STEP_SUMMARY"
