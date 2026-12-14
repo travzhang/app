@@ -7,11 +7,7 @@ import { IOSDevice } from "@midscene/ios";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 import { APP_ID } from "./constants";
-import {
-  textFromAccessibilityXml,
-  waitForWelcomeScreen,
-  WELCOME_TEXT,
-} from "./welcome-screen";
+import { textFromAccessibilityXml, waitForWelcomeScreen, WELCOME_TEXT } from "./welcome-screen";
 
 process.env.NO_PROXY = [process.env.NO_PROXY, "127.0.0.1", "localhost", "::1"]
   .filter(Boolean)
